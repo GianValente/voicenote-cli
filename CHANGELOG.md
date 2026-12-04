@@ -42,6 +42,12 @@ dependencia nova — leia o *Atualizar* abaixo.
   certo pro clipboard.
 - Se o ffmpeg morre logo ao gravar (microfone errado, backend errado), o
   programa mostra o motivo em vez de seguir com um arquivo vazio.
+- Audio longo em WAV (PCM) e outros codecs que nao sao AAC agora e fatiado
+  certo: os pedacos sao recodificados pra AAC (antes o ffmpeg falhava ao cortar).
+- Erro de provedor sai na tela sem chave e sem o corpo bruto da resposta.
+- Ctrl+C durante a gravacao encerra o ffmpeg junto (nada fica gravando em
+  segundo plano).
+- Python abaixo de 3.9 recebe uma mensagem clara logo na partida.
 - Testes automaticos em `tests/` (sem rede, sem chave).
 
 ### Mudou — e vale ler
