@@ -2,15 +2,21 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 .venv/
 venv/
 
-# Chave da OpenAI e segredos — NUNCA versionar
+# Chaves e segredos — NUNCA versionar
 .openai_api_key
+.assemblyai_api_key
 .env
 .env.*
+*.env
 
-# Dados de uso do programa (ficam em ~/voicenote-cli, mas ignora se alguém rodar aqui dentro)
+# Ferramentas locais
+.claude/
+
+# Dados de uso do programa (ficam em ~/.voicenote, mas ignora se alguém rodar aqui dentro)
 fila/
 transcripts/
 processados/
@@ -19,6 +25,13 @@ temp/
 *.mp3
 *.wav
 *.webm
+*.mp4
+*.mpeg
+*.mpga
+*_transcricao*.md
+*_diarizacao*.md
+vocabulario.txt
+diarizacao.toml
 
 # SO
 .DS_Store
