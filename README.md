@@ -145,7 +145,7 @@ py -m venv .venv
 
 ## Chaves de API
 
-O programa lê as chaves de **variáveis de ambiente** — e só delas: ele **não** lê arquivo `.env`. Nunca cole a chave em chat, print, issue ou documento — e ela **não** vai dentro da pasta do projeto.
+O programa lê as chaves de **variáveis de ambiente** (a da AssemblyAI também pode ficar no arquivo `~/.assemblyai_api_key`, ver abaixo). Ele **não** lê arquivo `.env`. Nunca cole a chave em chat, print, issue ou documento — e ela **não** vai dentro da pasta do projeto.
 
 ### OpenAI (obrigatória)
 
@@ -305,7 +305,7 @@ O programa fala com a API da OpenAI pelo SDK oficial `openai`. Três variáveis 
 | `VOICENOTE_TRANSCRIBE_MODEL` | nome do modelo de transcrição | `gpt-4o-mini-transcribe` |
 | `VOICENOTE_FORMAT_MODEL` | nome do modelo da transformação (Documentar/Comunicar) | `gpt-5.4-mini` |
 
-Com isso dá pra apontar pra **qualquer servidor compatível com a API da OpenAI** — por exemplo, um servidor local de Whisper que exponha `/v1/audio/transcriptions`, ou um servidor local de modelos de linguagem que exponha `/v1/chat/completions` (Ollama e LM Studio têm esse modo de compatibilidade).
+Com isso dá pra apontar pra um **servidor compatível com a API da OpenAI** — desde que ele aceite os parâmetros que o programa manda (na transcrição: `prompt`, `temperature` e resposta em texto; na transformação: `temperature` e mensagens de chat) — por exemplo, um servidor local de Whisper que exponha `/v1/audio/transcriptions`, ou um servidor local de modelos de linguagem que exponha `/v1/chat/completions` (Ollama e LM Studio têm esse modo de compatibilidade).
 
 ```bash
 export OPENAI_BASE_URL="http://localhost:8000/v1"     # o endereço do SEU servidor
@@ -339,7 +339,7 @@ class MeuDiarizador:
         # )
 ```
 
-e troque onde ela é criada: `diarize_audio()` em `voicenote.py` (a linha `diarizar.AssemblyAIDiarizer(...)`). Se o seu provedor não usa chave da AssemblyAI, ajuste também `diarizar.availability()` — é ela que decide se a opção "Conversa em grupo" aparece. O resto (pergunta de quantas pessoas, `.md` com locutores, transformação com autoria) funciona igual. Note que o diarizador precisa devolver **também o texto** (ele substitui a transcrição no modo conversa em grupo) — por isso o WhisperX, que faz as duas coisas, é o encaixe mais natural.
+e troque onde ela é criada: `diarize_audio()` em `voicenote.py`. Essa função hoje faz mais que criar a classe: exige a chave da AssemblyAI, lê a configuração (`diarizar.load_config()`) e carrega a dependência HTTP — troque esses três passos pelos do seu provedor. Ajuste também `diarizar.availability()` (é ela que decide se a opção "Conversa em grupo" aparece) e os textos que citam AssemblyAI na tela e no rodapé do `.md` (`diarize_audio()` e `diarizar.render_markdown()`). O resto (pergunta de quantas pessoas, `.md` com locutores, transformação com autoria) funciona igual. Note que o diarizador precisa devolver **também o texto** (ele substitui a transcrição no modo conversa em grupo) — por isso o WhisperX, que faz as duas coisas, é o encaixe mais natural.
 
 ---
 

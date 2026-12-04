@@ -12,12 +12,12 @@ VoiceNote CLI: grava (ou lê da fila) um áudio, transcreve, salva `.md`, copia 
 ## Provedores e como trocar
 
 - **Transcrição + transformação:** SDK `openai`, cliente único criado em `main()` (`OpenAI()`), então uma base só pras duas.
-  - `OPENAI_BASE_URL` (lida pelo SDK) → qualquer servidor compatível com a API da OpenAI (`/v1/audio/transcriptions`, `/v1/chat/completions`).
+  - `OPENAI_BASE_URL` (lida pelo SDK) → servidor compatível com a API da OpenAI (`/v1/audio/transcriptions` com `prompt`/`temperature`, `/v1/chat/completions`). Os testes cobrem só a configuração (dublês), não um servidor real.
   - `VOICENOTE_TRANSCRIBE_MODEL` / `VOICENOTE_FORMAT_MODEL` → nome dos modelos (funções `transcribe_model()` / `format_model()`; padrões `MODEL` e `FORMAT_MODEL`).
   - `OPENAI_API_KEY` é exigida por `check_api_key()` mesmo com servidor local (qualquer valor serve se o servidor ignorar).
   - Transcrição e transformação em bases diferentes: hoje não existe; exigiria um segundo cliente passado a `offer_formatting`.
-- **Diarização:** implemente uma classe com `transcribe(audio_path, speaker_count=None) -> diarizar.DiarizationResult(text, utterances)`, `utterances` = lista de `{"speaker", "start", "end", "text"}` com tempos em ms. Troque a criação em `voicenote.diarize_audio()` e o critério de `diarizar.availability()` (decide se "Conversa em grupo" aparece). O diarizador devolve também o texto: ele substitui a transcrição no modo grupo.
-- Chaves só por variável de ambiente (`OPENAI_API_KEY`, `ASSEMBLYAI_API_KEY`; esta também em `~/.assemblyai_api_key` com permissão 600). O código **não** lê `.env`.
+- **Diarização:** implemente uma classe com `transcribe(audio_path, speaker_count=None) -> diarizar.DiarizationResult(text, utterances)`, `utterances` = lista de `{"speaker", "start", "end", "text"}` com tempos em ms. Em `voicenote.diarize_audio()` troque a checagem da chave AssemblyAI, `load_config()`, a dependência HTTP e a criação do cliente; ajuste `diarizar.availability()` (decide se "Conversa em grupo" aparece) e os textos que citam AssemblyAI (tela e `diarizar.render_markdown()`). O diarizador devolve também o texto: ele substitui a transcrição no modo grupo.
+- Chaves por variável de ambiente (`OPENAI_API_KEY`, `ASSEMBLYAI_API_KEY`; esta também em `~/.assemblyai_api_key` com permissão 600). O código **não** lê `.env`.
 - Outras variáveis: `VOICENOTE_HOME` (pasta de dados, padrão `~/.voicenote`), `VOICENOTE_AUDIO_BACKEND` (`avfoundation|pulse|alsa|dshow`).
 
 ## Testes
