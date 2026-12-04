@@ -29,12 +29,13 @@ Depois da transcrição, se você quiser, ele ainda:
 6. [Primeiro uso](#primeiro-uso)
 7. [Comunicar e Documentar](#comunicar-e-documentar)
 8. [Diarização (conversa em grupo)](#diarização-conversa-em-grupo)
-9. [Quanto custa](#quanto-custa)
-10. [Onde ficam os seus dados](#onde-ficam-os-seus-dados)
-11. [Compatibilidade — o que foi testado](#compatibilidade--o-que-foi-testado)
-12. [Atualizar](#atualizar)
-13. [Problemas comuns](#problemas-comuns)
-14. [Reportar um problema](#reportar-um-problema)
+9. [Usar outro provedor (inclusive open source e grátis)](#usar-outro-provedor-inclusive-open-source-e-grátis)
+10. [Quanto custa](#quanto-custa)
+11. [Onde ficam os seus dados](#onde-ficam-os-seus-dados)
+12. [Compatibilidade — o que foi testado](#compatibilidade--o-que-foi-testado)
+13. [Atualizar](#atualizar)
+14. [Problemas comuns](#problemas-comuns)
+15. [Reportar um problema](#reportar-um-problema)
 
 ---
 
@@ -144,11 +145,11 @@ py -m venv .venv
 
 ## Chaves de API
 
-O programa lê as chaves de **variáveis de ambiente**. Nunca cole a chave em chat, print, issue ou documento — e ela **não** vai dentro da pasta do projeto.
+O programa lê as chaves de **variáveis de ambiente** — e só delas: ele **não** lê arquivo `.env`. Nunca cole a chave em chat, print, issue ou documento — e ela **não** vai dentro da pasta do projeto.
 
 ### OpenAI (obrigatória)
 
-1. Crie em **platform.openai.com → API keys** (a conta precisa ter crédito/forma de pagamento).
+1. Crie em **https://platform.openai.com/api-keys** (botão *Create new secret key*). A conta precisa ter crédito ou forma de pagamento em *Billing*.
 2. Defina a variável `OPENAI_API_KEY`:
 
 **macOS / Linux (bash ou zsh)** — só pra este terminal:
@@ -177,7 +178,7 @@ Pra valer sempre (fica salva no seu usuário do Windows; feche e abra o PowerShe
 
 ### AssemblyAI (opcional — só pra diarização)
 
-1. Crie em **assemblyai.com** (painel → API key).
+1. Crie uma conta em **https://www.assemblyai.com** e copie a chave no painel (**https://www.assemblyai.com/dashboard**, seção *API Keys*).
 2. Defina `ASSEMBLYAI_API_KEY` do mesmo jeito que a da OpenAI:
 
 ```bash
@@ -290,6 +291,58 @@ Configuração avançada (opcional): `~/.voicenote/diarizacao.toml` muda endpoin
 
 ---
 
+## Usar outro provedor (inclusive open source e grátis)
+
+O caminho principal é **OpenAI** (transcrição + transformação) e **AssemblyAI** (diarização). Dá pra trocar — mas veja com honestidade o que já tem ponto de troca pronto e o que é só caminho sugerido.
+
+### Transcrição e transformação — ponto de troca pronto (testado)
+
+O programa fala com a API da OpenAI pelo SDK oficial `openai`. Três variáveis mudam pra onde e com qual modelo:
+
+| Variável | O que faz | Padrão |
+|---|---|---|
+| `OPENAI_BASE_URL` | endereço da API (lida pelo próprio SDK `openai`) | `https://api.openai.com/v1` |
+| `VOICENOTE_TRANSCRIBE_MODEL` | nome do modelo de transcrição | `gpt-4o-mini-transcribe` |
+| `VOICENOTE_FORMAT_MODEL` | nome do modelo da transformação (Documentar/Comunicar) | `gpt-5.4-mini` |
+
+Com isso dá pra apontar pra **qualquer servidor compatível com a API da OpenAI** — por exemplo, um servidor local de Whisper que exponha `/v1/audio/transcriptions`, ou um servidor local de modelos de linguagem que exponha `/v1/chat/completions` (Ollama e LM Studio têm esse modo de compatibilidade).
+
+```bash
+export OPENAI_BASE_URL="http://localhost:8000/v1"     # o endereço do SEU servidor
+export OPENAI_API_KEY="qualquer-coisa"                  # o programa exige a variável; servidor local costuma ignorar o valor
+export VOICENOTE_TRANSCRIBE_MODEL="nome-do-modelo-de-transcricao-no-seu-servidor"
+export VOICENOTE_FORMAT_MODEL="nome-do-modelo-de-texto-no-seu-servidor"
+```
+(PowerShell: `$env:OPENAI_BASE_URL="http://localhost:8000/v1"` e assim por diante.)
+
+⚠️ **A mesma base vale pras duas coisas.** Transcrição e transformação usam o **mesmo cliente**, então `OPENAI_BASE_URL` aponta as duas pro mesmo servidor. Se você quer transcrição num lugar e transformação em outro, use um servidor/proxy que atenda os dois endpoints, ou ajuste o código (o cliente é criado em `main()` do `voicenote.py`).
+
+O que foi testado por nós: que as variáveis chegam nas chamadas e que o SDK respeita `OPENAI_BASE_URL` (testes automáticos). **Não** testamos aqui nenhum servidor local específico rodando de verdade — a qualidade e a compatibilidade dependem do servidor e do modelo que você escolher. O prompt de transcrição e as instruções da transformação foram afinados pros modelos padrão; com outro modelo o resultado pode mudar.
+
+Opções abertas pra transcrição local (caminho sugerido, não testado por nós): **openai-whisper** (o Whisper original), **faster-whisper** e **whisper.cpp**. Os três rodam o Whisper na sua máquina; pra plugar no VoiceNote sem mexer em código, você precisa de um servidor que exponha a API compatível com a da OpenAI em cima de um deles.
+
+### Diarização — hoje só AssemblyAI (caminho sugerido pra trocar, não testado)
+
+Hoje o `diarizar.py` **só fala com a AssemblyAI**. Não existe variável que troque isso. Opções abertas conhecidas:
+
+- **pyannote.audio** — modelo aberto de diarização; pra baixar os modelos é preciso aceitar os termos de uso deles no Hugging Face e usar um token do Hugging Face.
+- **WhisperX** — junta transcrição (Whisper) e diarização (pyannote) num fluxo só.
+
+Pra plugar outro provedor, implemente uma classe com a mesma interface do `AssemblyAIDiarizer` (em `diarizar.py`):
+
+```python
+class MeuDiarizador:
+    def transcribe(self, audio_path: Path, speaker_count: int | None = None) -> DiarizationResult:
+        # devolve DiarizationResult(
+        #     text="texto literal inteiro",
+        #     utterances=[{"speaker": "A", "start": 0, "end": 1500, "text": "..."}, ...],  # start/end em milissegundos
+        # )
+```
+
+e troque onde ela é criada: `diarize_audio()` em `voicenote.py` (a linha `diarizar.AssemblyAIDiarizer(...)`). Se o seu provedor não usa chave da AssemblyAI, ajuste também `diarizar.availability()` — é ela que decide se a opção "Conversa em grupo" aparece. O resto (pergunta de quantas pessoas, `.md` com locutores, transformação com autoria) funciona igual. Note que o diarizador precisa devolver **também o texto** (ele substitui a transcrição no modo conversa em grupo) — por isso o WhisperX, que faz as duas coisas, é o encaixe mais natural.
+
+---
+
 ## Quanto custa
 
 Você paga direto aos provedores, na sua conta. O VoiceNote CLI não cobra nada.
@@ -392,13 +445,14 @@ Inclua sempre a saída de `python voicenote.py --version`. **Antes de colar a sa
 - `voicenote.py` — o programa (menu, gravação, transcrição, transformação).
 - `diarizar.py` — diarização via AssemblyAI (também roda sozinho).
 - `laco.py` — detector de trecho repetido na transcrição.
+- `AGENTS.md` — guia curto pra agentes de código (Codex, Claude Code etc.) adaptarem o projeto.
 - `tests/` — testes automáticos, sem rede e sem chave:
   ```bash
   .venv/bin/python -m pip install pytest
   .venv/bin/python -m pytest -q tests
   ```
 
-Dá pra ajustar no topo do `voicenote.py`: `MODEL`, `TRANSCRIPTION_PROMPT`, `CHUNK_SECONDS`, `FORMAT_MODEL` etc.
+Dá pra ajustar no topo do `voicenote.py`: `TRANSCRIPTION_PROMPT`, `CHUNK_SECONDS` etc. Os modelos se trocam sem editar código, pelas variáveis da seção [Usar outro provedor](#usar-outro-provedor-inclusive-open-source-e-grátis).
 
 ---
 

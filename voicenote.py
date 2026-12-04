@@ -99,7 +99,17 @@ TRANSCRIPTS_DIR = BASE_DIR / "transcripts"
 PROCESSADOS_DIR = BASE_DIR / "processados"
 TEMP_DIR = BASE_DIR / "temp"
 
-MODEL = "gpt-4o-mini-transcribe"
+# PONTO DE TROCA DE PROVEDOR (transcrição e transformação):
+#   VOICENOTE_TRANSCRIBE_MODEL / VOICENOTE_FORMAT_MODEL trocam o nome do modelo;
+#   OPENAI_BASE_URL (lida pelo próprio SDK `openai`) aponta o cliente pra qualquer
+#   servidor compatível com a API da OpenAI. O MESMO cliente faz as duas coisas, então
+#   a mesma base vale pra transcrição e pra transformação.
+MODEL = "gpt-4o-mini-transcribe"  # padrão da transcrição
+
+
+def transcribe_model() -> str:
+    """Modelo de transcrição: VOICENOTE_TRANSCRIBE_MODEL, ou o padrão MODEL."""
+    return (os.getenv("VOICENOTE_TRANSCRIBE_MODEL") or "").strip() or MODEL
 
 SUPPORTED_EXTENSIONS = [".m4a", ".mp3", ".wav", ".mp4", ".mpeg", ".mpga", ".webm"]
 
@@ -924,7 +934,7 @@ def transcribe_file(client: OpenAI, audio_path: Path) -> str:
     print(f"Transcrevendo: {audio_path.name}")
     with open(audio_path, "rb") as audio_file:
         transcription = client.audio.transcriptions.create(
-            model=MODEL,
+            model=transcribe_model(),
             file=audio_file,
             prompt=montar_prompt_transcricao(),
         )
@@ -1016,7 +1026,7 @@ def transcribe_audio(client: OpenAI, audio_path: Path) -> str:
     print(f"Tamanho: {size:.2f} MB")
     if duration:
         print(f"Duração: {int(duration // 60):02d}:{int(duration % 60):02d}")
-    print(f"Modelo: {MODEL}")
+    print(f"Modelo: {transcribe_model()}")
     print("============================================================\n")
 
     # Fatia se passar do limite de DURAÇÃO do modelo (o modelo trunca áudio longo) OU se o
@@ -1157,7 +1167,7 @@ def save_markdown(audio_path: Path, transcript: str) -> Path:
         f"# Transcrição — {audio_path.stem}\n\n"
         f"**Data de processamento:** {timestamp}  \n"
         f"**Arquivo original:** {audio_path.name}  \n"
-        f"**Modelo:** {MODEL}\n\n"
+        f"**Modelo:** {transcribe_model()}\n\n"
         f"---\n\n"
         f"{transcript}\n"
     )
@@ -1295,7 +1305,12 @@ def process_single_audio(
 #  Então: uma chamada só, que sempre escreve; quem julga o resultado é a pessoa, e ela
 #  tem o retransformar pra corrigir.
 
-FORMAT_MODEL = "gpt-5.4-mini"
+FORMAT_MODEL = "gpt-5.4-mini"  # padrão da transformação
+
+
+def format_model() -> str:
+    """Modelo de transformação: VOICENOTE_FORMAT_MODEL, ou o padrão FORMAT_MODEL."""
+    return (os.getenv("VOICENOTE_FORMAT_MODEL") or "").strip() or FORMAT_MODEL
 
 # Limite da instrução do retransformar (a pessoa já viu o resultado que está corrigindo).
 INSTRUCTION_MAX_CHARS = 240
@@ -1519,7 +1534,7 @@ def ask_transformation_instruction() -> str:
 
 def _ask(client: OpenAI, prompt: str) -> str:
     response = client.chat.completions.create(
-        model=FORMAT_MODEL,
+        model=format_model(),
         messages=[{"role": "user", "content": prompt}],
         temperature=0.2,  # aqui fidelidade vale mais que variedade
     )
@@ -1554,7 +1569,7 @@ def append_formatted(output_path: Path, label: str, texto: str):
     """
     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     bloco = (f"\n\n---\n\n## TEXTO TRANSFORMADO\n\n"
-             f"*{label} · {timestamp} · modelo {FORMAT_MODEL}*\n\n{texto}\n")
+             f"*{label} · {timestamp} · modelo {format_model()}*\n\n{texto}\n")
     with open(output_path, "a", encoding="utf-8") as arquivo:
         arquivo.write(bloco)
 

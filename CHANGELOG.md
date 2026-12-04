@@ -48,6 +48,16 @@ dependencia nova — leia o *Atualizar* abaixo.
 - Ctrl+C durante a gravacao encerra o ffmpeg junto (nada fica gravando em
   segundo plano).
 - Python abaixo de 3.9 recebe uma mensagem clara logo na partida.
+- **Troca de provedor sem editar codigo:** `VOICENOTE_TRANSCRIBE_MODEL` e
+  `VOICENOTE_FORMAT_MODEL` (opcionais; padrao = os modelos de sempre) trocam o
+  modelo de transcricao e de transformacao. Junto com `OPENAI_BASE_URL` (lida
+  pelo SDK `openai`), apontam as duas pra qualquer servidor compativel com a API
+  da OpenAI — a mesma base vale pras duas. README ganhou a secao "Usar outro
+  provedor (inclusive open source e gratis)", dizendo o que foi testado e o que
+  e so caminho sugerido.
+- **`AGENTS.md`**: guia curto pra agentes de codigo (Codex, Claude Code etc.)
+  adaptarem o projeto — arquitetura, onde trocar cada provedor, testes, o que
+  nunca commitar.
 - Testes automaticos em `tests/` (sem rede, sem chave).
 
 ### Mudou — e vale ler
