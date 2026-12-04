@@ -232,6 +232,17 @@ VoiceNote CLI 0.3.0 · main · abc1234
 alias voicenote='~/voicenote-cli/.venv/bin/python ~/voicenote-cli/voicenote.py'
 ```
 
+**Atalho opcional (Windows/PowerShell)** — abra o seu perfil do PowerShell:
+```powershell
+if (!(Test-Path $PROFILE)) { New-Item -Path $PROFILE -ItemType File -Force }
+notepad $PROFILE
+```
+cole esta linha, salve e abra um PowerShell novo:
+```powershell
+function voicenote { & "$HOME\voicenote-cli\.venv\Scripts\python.exe" "$HOME\voicenote-cli\voicenote.py" @args }
+```
+Depois é só digitar `voicenote`. Se o PowerShell reclamar que "a execução de scripts está desabilitada" ao abrir, libere scripts locais só pro seu usuário com `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` — ou pule o atalho e rode o comando completo de cima.
+
 **Vocabulário (opcional):** se o modelo erra sempre um nome próprio ou termo técnico, crie `~/.voicenote/vocabulario.txt` com um termo por linha (a grafia certa). Ele entra como dica na transcrição.
 
 ---

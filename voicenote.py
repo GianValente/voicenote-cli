@@ -250,6 +250,38 @@ def ffmpeg_input_args(device: str) -> list[str]:
 
 
 # =========================
+# ERROS SEM SEGREDO
+# =========================
+
+# Mensagem de erro de provedor às vezes ecoa a chave (inteira ou mascarada) ou o corpo
+# bruto da resposta. Nada disso pode ir pra tela nem pro resultado guardado: a pessoa
+# cola a saída do terminal numa issue pública. TODA mensagem de erro passa por aqui.
+_SECRET_PATTERN = re.compile(r"sk-[A-Za-z0-9_\-\*\.]+")
+_SECRET_ENVS = ("OPENAI_API_KEY", "ASSEMBLYAI_API_KEY")
+
+
+def mask_secrets(text: str) -> str:
+    """Troca por [chave oculta] qualquer `sk-...` e o valor literal das chaves do ambiente."""
+    text = str(text)
+    for name in _SECRET_ENVS:
+        value = (os.environ.get(name) or "").strip()
+        if len(value) >= 8:
+            text = text.replace(value, "[chave oculta]")
+    return _SECRET_PATTERN.sub("[chave oculta]", text)
+
+
+def safe_error(error: BaseException) -> str:
+    """`Tipo: mensagem` mascarada, sem o corpo bruto da resposta. Se a exceção traz o
+    código HTTP (status_code), ele vai junto — é o que ajuda a diagnosticar."""
+    status = getattr(error, "status_code", None)
+    prefix = f"{type(error).__name__}" + (f" (HTTP {status})" if isinstance(status, int) else "")
+    message = mask_secrets(str(error)).strip()
+    if len(message) > 500:
+        message = message[:500] + "…"
+    return f"{prefix}: {message}" if message else prefix
+
+
+# =========================
 # PREPARAÇÃO
 # =========================
 
@@ -535,6 +567,26 @@ def resolve_audio_device(name: str, previous_token: str) -> str | None:
     return None
 
 
+def stop_ffmpeg(process) -> None:
+    """Encerra o ffmpeg com elegância (`q` fecha o arquivo direito); se não der,
+    terminate; se nem isso, kill. Nunca deixa processo órfão."""
+    if process.poll() is not None:
+        return
+    try:
+        process.stdin.write("q\n")
+        process.stdin.flush()
+        process.wait(timeout=5)
+        return
+    except Exception:
+        pass
+    try:
+        process.terminate()
+        process.wait(timeout=5)
+    except Exception:
+        process.kill()
+        process.wait()
+
+
 def record_audio(audio_device: str) -> Path | None:
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     audio_path = FILA_DIR / f"voicenote_{timestamp}.m4a"
@@ -651,22 +703,20 @@ def record_audio(audio_device: str) -> Path | None:
     timer_thread = threading.Thread(target=show_timer_and_audio_feedback, daemon=True)
     timer_thread.start()
 
-    # Tecla batida antes daqui não pode encerrar a gravação recém-começada.
-    flush_input_buffer()
-    input()
+    ffmpeg_was_running = True
+    try:
+        # Tecla batida antes daqui não pode encerrar a gravação recém-começada.
+        flush_input_buffer()
+        input()
+    finally:
+        # Ctrl+C ou fim da entrada (EOF) no meio da espera NÃO pode deixar o ffmpeg
+        # gravando órfão em segundo plano: encerra sempre, e só então deixa a exceção subir.
+        recording = False
+        print("\nEncerrando gravação...")
+        ffmpeg_was_running = process.poll() is None
+        stop_ffmpeg(process)
 
-    recording = False
-    print("\nEncerrando gravação...")
-
-    if process.poll() is None:
-        try:
-            process.stdin.write("q\n")
-            process.stdin.flush()
-            process.wait(timeout=5)
-        except Exception:
-            process.terminate()
-            process.wait()
-    elif process.returncode != 0:
+    if not ffmpeg_was_running and process.returncode != 0:
         level_thread.join(timeout=1)
         print(f"\n⚠️  O ffmpeg terminou com erro (código {process.returncode}). Últimas linhas:")
         for line in stderr_tail[-5:]:
@@ -796,6 +846,29 @@ def plan_cuts(audio_path: Path, duration: float) -> tuple[list[float], int, floa
     return points, max(hits, 0), threshold
 
 
+def audio_codec(path: Path) -> str:
+    """Codec da 1ª trilha de áudio (ex.: 'aac', 'pcm_s16le', 'mp3'), ou '' se não der pra ler."""
+    try:
+        result = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0",
+             "-show_entries", "stream=codec_name",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except OSError:
+        return ""
+    return result.stdout.strip().lower()
+
+
+def segment_codec_args(audio_path: Path) -> list[str]:
+    """Como gravar os pedaços .m4a. AAC entra em .m4a sem recodificar (`-c copy`, rápido e
+    sem perda). Qualquer outro codec (WAV/PCM, MP3, Opus do .webm…) NÃO cabe em .m4a por
+    cópia — o ffmpeg falha —, então é recodificado pra AAC. `-vn` descarta vídeo de .mp4."""
+    if audio_codec(audio_path) == "aac":
+        return ["-vn", "-c:a", "copy"]
+    return ["-vn", "-c:a", "aac", "-b:a", "128k"]
+
+
 def split_audio(audio_path: Path) -> list[Path]:
     print("\nÁudio longo detectado.")
     print("Fatiando em partes menores para não perder o final...")
@@ -829,7 +902,7 @@ def split_audio(audio_path: Path) -> list[Path]:
         # -reset_timestamps 1: cada parte recomeça em 0 e reporta a SUA duração real.
         # Sem isso, os pedaços herdam a duração do arquivo inteiro e o modelo trunca igual.
         "-reset_timestamps", "1",
-        "-c", "copy",
+        *segment_codec_args(audio_path),
         str(output_pattern),
     ]
 
@@ -882,17 +955,17 @@ def split_in_half(audio_path: Path) -> list[Path]:
     folder = TEMP_DIR / f"{safe_stem(audio_path)}_metades"
     shutil.rmtree(folder, ignore_errors=True)  # sobra de uma rodada que caiu não pode virar metade
     folder.mkdir(parents=True, exist_ok=True)
-    pattern = folder / f"{safe_stem(audio_path)}_metade_%d{audio_path.suffix}"
+    pattern = folder / f"{safe_stem(audio_path)}_metade_%d.m4a"
     command = [
         "ffmpeg", "-y", "-i", str(audio_path),
         "-f", "segment", "-segment_times", f"{point:.3f}",
-        "-reset_timestamps", "1", "-c", "copy", str(pattern),
+        "-reset_timestamps", "1", *segment_codec_args(audio_path), str(pattern),
     ]
     try:
         subprocess.run(command, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.CalledProcessError):
         return []
-    halves = sorted(folder.glob(f"*{audio_path.suffix}"))
+    halves = sorted(folder.glob("*.m4a"))
     return halves if len(halves) == 2 else []
 
 
@@ -913,7 +986,7 @@ def transcribe_part(client: OpenAI, audio_path: Path) -> str:
             print("Não deu pra cortar em duas metades — tentando a mesma parte de novo.")
             text = transcribe_file(client, audio_path)
     except Exception as error:  # a nova tentativa falhou: fica com o primeiro texto, não perde nada
-        print(f"⚠️  A nova tentativa falhou ({error}); fico com a primeira transcrição.")
+        print(f"⚠️  A nova tentativa falhou ({safe_error(error)}); fico com a primeira transcrição.")
     finally:
         if halves:
             shutil.rmtree(halves[0].parent, ignore_errors=True)
@@ -1190,16 +1263,15 @@ def process_single_audio(
         )
 
     except Exception as error:
-        print(f"\nErro durante a transcrição: {type(error).__name__}: {error}")
-        if hasattr(error, "body") and error.body:
-            print(f"Detalhes da API: {error.body}")
+        detalhe = safe_error(error)  # nunca o corpo bruto da API: pode ecoar chave
+        print(f"\nErro durante a transcrição: {detalhe}")
         print("\nO áudio não foi movido para processados.")
         print(f"Arquivo preservado em: {audio_path}")
         return ProcessOutcome(
             success=False,
             mode=mode,
             transformation=TRANSFORMATION_ERROR,
-            error=f"{type(error).__name__}: {error}",
+            error=detalhe,
         )
 
 
@@ -1567,7 +1639,7 @@ def offer_formatting(client: OpenAI, transcript: str, output_path: Path) -> str:
             formatado = format_transcript(client, transcript, pista,
                                           _instrucoes_acumuladas(instrucoes))
         except Exception as error:
-            print(f"\nNão consegui transformar: {type(error).__name__}: {error}")
+            print(f"\nNão consegui transformar: {safe_error(error)}")
             print("A transcrição literal continua salva e intacta.")
             return TRANSFORMATION_ERROR
 
@@ -1608,7 +1680,7 @@ def offer_formatting(client: OpenAI, transcript: str, output_path: Path) -> str:
     try:
         append_formatted(output_path, label, formatado)
     except Exception as error:
-        print(f"\nNão consegui salvar a transformação: {type(error).__name__}: {error}")
+        print(f"\nNão consegui salvar a transformação: {safe_error(error)}")
         print("A transcrição literal continua salva e intacta.")
         return TRANSFORMATION_ERROR
 
@@ -1795,7 +1867,21 @@ def _console_seguro():
             pass
 
 
+MIN_PYTHON = (3, 9)
+
+
+def check_python_version(version_info=None) -> None:
+    """Python velho falha mais adiante com erro obscuro; aqui ele vira uma frase clara."""
+    version_info = version_info or sys.version_info
+    if tuple(version_info[:2]) < MIN_PYTHON:
+        print(f"Erro: o VoiceNote CLI precisa de Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} ou mais novo "
+              f"(este é o {version_info[0]}.{version_info[1]}).")
+        print("Instale um Python mais novo e recrie o .venv (README, seção Instalação).")
+        sys.exit(1)
+
+
 def main():
+    check_python_version()
     _console_seguro()
     if sys.argv[1:] in (["--version"], ["-V"], ["--versao"]):
         print(versao_visivel())
