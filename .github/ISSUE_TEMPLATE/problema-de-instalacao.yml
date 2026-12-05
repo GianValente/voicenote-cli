@@ -1,0 +1,69 @@
+name: Problema de instalação
+description: Travou antes de chegar no menu (Python, venv, pip, ffmpeg, chave...).
+title: "[instalação] "
+labels: ["instalação"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Conte em que passo do README travou. ⚠️ **Nunca cole chave de API aqui.**
+  - type: dropdown
+    id: so
+    attributes:
+      label: Sistema operacional
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+        - Windows 11
+        - Windows 10
+        - Outro
+    validations:
+      required: true
+  - type: input
+    id: so-detalhe
+    attributes:
+      label: Versão do sistema / distro
+      placeholder: "ex.: Fedora 41 · macOS 14.6 · Windows 10 22H2"
+  - type: input
+    id: python
+    attributes:
+      label: Versão do Python
+      description: Saída de `python3 --version` (Windows `py --version`). Se não tiver Python, diga.
+    validations:
+      required: true
+  - type: dropdown
+    id: passo
+    attributes:
+      label: Em que passo travou?
+      options:
+        - Instalar Python / ffmpeg / git
+        - git clone
+        - Criar o venv
+        - pip install -r requirements.txt
+        - Definir a chave de API
+        - Rodar voicenote.py (não abriu o menu)
+        - Outro
+    validations:
+      required: true
+  - type: textarea
+    id: comando
+    attributes:
+      label: Comando que você rodou
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: saida
+    attributes:
+      label: Mensagem de erro / saída do terminal (SEM chave nenhuma)
+      render: text
+    validations:
+      required: true
+  - type: checkboxes
+    id: sem-chave
+    attributes:
+      label: Conferência
+      options:
+        - label: Conferi que não tem chave de API em nada do que colei.
+          required: true

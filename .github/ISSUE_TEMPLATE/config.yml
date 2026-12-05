@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Guia de instalação e uso (README)
+    url: https://github.com/GianValente/voicenote-cli#readme
+    about: Instalação passo a passo em macOS, Linux e Windows, e problemas comuns.
